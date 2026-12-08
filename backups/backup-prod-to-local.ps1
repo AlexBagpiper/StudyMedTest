@@ -101,7 +101,7 @@ function New-LocalOverlay([string] $Dir, [string] $Repo) {
     Pop-Location
     Set-Content -Path (Join-Path $staging "local-git-rev.txt") -Value $gitHead -Encoding UTF8
 
-    foreach ($rel in @(".cursor\rules", "RSA\README.txt", "yandexapi.txt", "certificate.key", "scripts\backup.local.env.example")) {
+    foreach ($rel in @(".cursor\rules", "RSA\README.txt", "yandexapi.txt", "certificate.key", "backups\backup.local.env.example")) {
       $src = Join-Path $Repo $rel
       if (-not (Test-Path $src)) { continue }
       $tgt = Join-Path $staging $rel
@@ -122,7 +122,7 @@ function New-LocalOverlay([string] $Dir, [string] $Repo) {
 $cfg = Read-DotEnv $ConfigPath
 if (-not $cfg.VPS_HOST) { $cfg.VPS_HOST = "151.248.126.120" }
 if (-not $cfg.VPS_SSH_HOSTKEY) { $cfg.VPS_SSH_HOSTKEY = "SHA256:ofdYum/oSUQw1nXDuWLofiWHdIwdUz2spLeOM3qysmw" }
-if (-not $cfg.BACKUP_DEST) { $cfg.BACKUP_DEST = Join-Path $RepoRoot "backups" }
+if (-not $cfg.BACKUP_DEST) { $cfg.BACKUP_DEST = $PSScriptRoot }
 if (-not $cfg.VPS_ROOT_USER) { $cfg.VPS_ROOT_USER = "root" }
 if (-not $cfg.REMOTE_KEEP) { $cfg.REMOTE_KEEP = "7" }
 
@@ -202,3 +202,4 @@ cmd /c "mklink /J `"$latest`" `"$localDir`"" 2>$null | Out-Null
 
 Write-Host ""
 Write-Host "Done: $localDir"
+

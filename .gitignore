@@ -1,4 +1,4 @@
-# Python
+﻿# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -69,11 +69,14 @@ logs/
 # Docker
 .dockerignore
 
-# Backups
+# Backups (prod-* snapshots ignored; launcher tracked)
 backup/
-backups/
+backups/*
+!backups/backup-prod-to-local.bat
+!backups/backup-prod-to-local.ps1
+!backups/backup.local.env.example
+backups/backup.local.env
 *.sql.gz
-scripts/backup.local.env
 
 # Secrets
 yandexapi.txt

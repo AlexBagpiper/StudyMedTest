@@ -1,4 +1,4 @@
-# Холодные бэкапы MedTest
+﻿# Холодные бэкапы MedTest
 
 ## Идея (3-2-1)
 
@@ -35,6 +35,9 @@ Cron:
 ```
 
 ## Windows → HDD
+
+По клику: **`backups\backup-prod-to-local.bat`** (`backups\backup.local.env`; снимки `prod-*` в той же папке).
+
 
 ```powershell
 .\scripts\pull-cold-backup.ps1 -Dest "D:\Archive\StudyMedTest"
