@@ -123,7 +123,7 @@ services:
 
   # Nginx (Reverse Proxy with Auto-SSL)
   nginx:
-    image: jonasal/nginx-certbot:latest
+    image: jonasal/nginx-certbot:latest@sha256:aea184a9804b1f0875a9c7e5ea8cc1b6d3018c8721c68a58db8025ec82b448ad
     container_name: medtest-nginx
     restart: always
     environment:

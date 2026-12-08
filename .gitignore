@@ -73,6 +73,7 @@ logs/
 backup/
 backups/
 *.sql.gz
+scripts/backup.local.env
 
 # Secrets
 yandexapi.txt
@@ -82,4 +83,8 @@ certificate.key
 certs/*.key
 certs/*.pem
 !certs/.gitkeep
+
+
+SSL/
+ssl/
 
