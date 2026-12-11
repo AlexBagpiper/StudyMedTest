@@ -95,6 +95,7 @@ try {
 
   $idx = 0
   $hardRequired = @("medtest_db.dump", "postgres_globals.sql", "MANIFEST.txt", "SHA256SUMS.txt", ".env")
+  $checksumRequired = @()
   foreach ($name in $artifactsRequired) {
     if (-not $remoteSizes.ContainsKey($name)) {
       if ($hardRequired -contains $name) { throw "Missing required remote artifact: $name" }
@@ -104,6 +105,7 @@ try {
     $idx++
     $exp = $remoteSizes[$name]
     Invoke-PscpOne "${auth}:${remoteBase}/${name}" (Join-Path $localDir $name) $plinkCfg $password $name $idx $downloadTotal $dlBase $dlSpan -ExpectedBytes $exp
+    if ($name -ne 'SHA256SUMS.txt') { $checksumRequired += $name }
   }
   foreach ($name in $artifactsOptional) {
     $exp = if ($remoteSizes.ContainsKey($name)) { $remoteSizes[$name] } else { 0 }
@@ -128,7 +130,7 @@ try {
 
   $phase++
   Write-Phase $phase $totalPhases "SHA256 verify" $localDir
-  Test-BackupSha256 $localDir
+  Test-BackupSha256 -Dir $localDir -RequiredFiles $checksumRequired
   Show-BackupSettingsSummary $localDir
 
   if ($withOverlay) {

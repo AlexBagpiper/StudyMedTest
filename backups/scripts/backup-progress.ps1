@@ -522,41 +522,59 @@ function Show-BackupSettingsSummary([string] $Dir) {
   }
 }
 
-function Test-BackupSha256([string] $Dir) {
-  $sumsFile = Join-Path $Dir "SHA256SUMS.txt"
-  if (-not (Test-Path $sumsFile)) { Write-Warning "SHA256SUMS.txt missing"; return }
-  $entries = @(Get-Content $sumsFile | Where-Object { $_ -match '^[a-f0-9]{64}\s+' })
-  $n = [math]::Max(1, $entries.Count)
-  $i = 0
-  $bytesTotal = [long]0
-  foreach ($line in $entries) {
-    if ($line -notmatch '^([a-f0-9]{64})\s+(.+)$') { continue }
-    $f = Join-Path $Dir $Matches[2]
-    if (Test-Path $f) { $bytesTotal += (Get-Item $f).Length }
+function Test-BackupSha256 {
+  param(
+    [Parameter(Mandatory = $true)][string] $Dir,
+    [Parameter(Mandatory = $true)][string[]] $RequiredFiles
+  )
+
+  $sumsFile = Join-Path $Dir 'SHA256SUMS.txt'
+  if (-not (Test-Path -LiteralPath $sumsFile -PathType Leaf)) {
+    throw 'SHA256SUMS.txt missing'
   }
-  $bytesDone = [long]0
-  Push-Location $Dir
-  try {
-    $fail = $false
-    foreach ($line in $entries) {
-      if ($line -notmatch '^([a-f0-9]{64})\s+(.+)$') { continue }
-      $file = $Matches[2]
-      if (-not (Test-Path $file)) {
-        Write-Warning "SHA256 listed but missing locally: $file"
-        continue
-      }
-      $i++
-      Write-ConsoleLive ('SHA256 {0}/{1}  {2}' -f $i, $n, $file) 'DarkGray'
-      Update-OperationProgress -Status ('SHA256 {0} / {1}' -f (Format-DataSize $bytesDone), (Format-DataSize $bytesTotal)) -Percent ([int](100 * $i / $n)) -CurrentOperation $file
-      $actual = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLower()
-      if ($actual -ne $Matches[1]) { Write-Warning "SHA256 mismatch: $file"; $fail = $true }
-      $bytesDone += (Get-Item $file).Length
+
+  $entries = @{}
+  $lineNumber = 0
+  foreach ($line in (Get-Content -LiteralPath $sumsFile -ErrorAction Stop)) {
+    $lineNumber++
+    if ($line -notmatch '^([a-f0-9]{64})[ \t]+\*?([a-z0-9_.-]+)$' -or
+        $Matches[2].EndsWith('.') -or $Matches[2] -ieq 'SHA256SUMS.txt') {
+      throw "Malformed SHA256SUMS.txt entry at line $lineNumber"
     }
-    if ($fail) { throw "SHA256 verification failed" }
-    Complete-ProgressBar $script:Ui.OperationId
-    Complete-ConsoleLive ('SHA256 OK ({0})' -f (Format-DataSize $bytesTotal)) 'Green'
+    $expected = $Matches[1]
+    $file = $Matches[2]
+    if ($entries.ContainsKey($file)) { throw "Duplicate SHA256 entry: $file" }
+    $entries[$file] = $expected
   }
-  finally { Pop-Location }
+  if ($entries.Count -eq 0) { throw 'SHA256SUMS.txt is empty' }
+
+  foreach ($file in $RequiredFiles) {
+    if (-not $entries.ContainsKey($file)) { throw "Required artifact has no SHA256 entry: $file" }
+  }
+
+  $files = foreach ($file in ($entries.Keys | Sort-Object)) {
+    $path = Join-Path $Dir $file
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+      throw "SHA256 listed but missing locally: $file"
+    }
+    $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+    [pscustomobject]@{ Name = $file; Path = $path; Length = $item.Length }
+  }
+
+  $bytesTotal = [long](($files | Measure-Object -Property Length -Sum).Sum)
+  $bytesDone = [long]0
+  $i = 0
+  foreach ($file in $files) {
+    $i++
+    Write-ConsoleLive ('SHA256 {0}/{1}  {2}' -f $i, $entries.Count, $file.Name) 'DarkGray'
+    Update-OperationProgress -Status ('SHA256 {0} / {1}' -f (Format-DataSize $bytesDone), (Format-DataSize $bytesTotal)) -Percent ([int](100 * $i / $entries.Count)) -CurrentOperation $file.Name
+    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.Path -ErrorAction Stop).Hash
+    if ($actual -ine $entries[$file.Name]) { throw "SHA256 mismatch: $($file.Name)" }
+    $bytesDone += $file.Length
+  }
+
+  Complete-ProgressBar $script:Ui.OperationId
+  Complete-ConsoleLive ('SHA256 OK ({0})' -f (Format-DataSize $bytesTotal)) 'Green'
 }
 
 function New-LocalOverlay([string] $Dir, [string] $Repo) {
