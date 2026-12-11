@@ -5,6 +5,15 @@ cd /d "%~dp0"
 
 title StudyMedTest backup
 
+echo.
+echo [backup] scripts\backup-prod-to-local.ps1 via PuTTY plink/pscp
+echo [backup] VPS snapshot + download ~200 MiB - often 10-25 min; live line shows waiting mm:ss
+echo.
+if not exist "%~dp0scripts\backup-prod-to-local.ps1" (
+  echo [ERROR] backups\scripts\backup-prod-to-local.ps1 missing
+  pause
+  exit /b 1
+)
 if not exist "%~dp0backup.local.env" (
   echo.
   echo [ERROR] backups\backup.local.env missing
@@ -15,7 +24,7 @@ if not exist "%~dp0backup.local.env" (
   exit /b 1
 )
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0backup-prod-to-local.ps1" %*
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\backup-prod-to-local.ps1" %*
 set ERR=%ERRORLEVEL%
 if %ERR% neq 0 (
   echo.

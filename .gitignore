@@ -1,4 +1,4 @@
-﻿# Python
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -73,8 +73,10 @@ logs/
 backup/
 backups/*
 !backups/backup-prod-to-local.bat
-!backups/backup-prod-to-local.ps1
+!backups/backup-pull-only.bat
 !backups/backup.local.env.example
+!backups/scripts/
+!backups/scripts/*.ps1
 backups/backup.local.env
 *.sql.gz
 
@@ -90,4 +92,3 @@ certs/*.pem
 
 SSL/
 ssl/
-
