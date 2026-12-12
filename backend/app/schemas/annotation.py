@@ -1,7 +1,9 @@
+from enum import Enum
 from typing import List, Optional, Tuple, Union
 from uuid import UUID
+
 from pydantic import BaseModel, Field
-from enum import Enum
+
 
 class AnnotationType(str, Enum):
     POLYGON = "polygon"
@@ -9,10 +11,12 @@ class AnnotationType(str, Enum):
     ELLIPSE = "ellipse"
     POINT = "point"
 
+
 class AnnotationLabel(BaseModel):
     id: str
     name: str
     color: str
+
 
 class Annotation(BaseModel):
     id: str
@@ -22,6 +26,7 @@ class Annotation(BaseModel):
     bbox: Optional[Tuple[float, float, float, float]] = None
     center: Optional[Tuple[float, float]] = None
     radius: Optional[Tuple[float, float]] = None
+
 
 class AnnotationData(BaseModel):
     labels: List[AnnotationLabel]

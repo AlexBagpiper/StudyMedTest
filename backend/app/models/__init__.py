@@ -3,14 +3,14 @@ SQLAlchemy модели
 """
 
 from app.core.database import Base
-from app.models.user import User, Role
-from app.models.topic import Topic
-from app.models.question import Question, QuestionType, ImageAsset
-from app.models.test import Test, TestStatus, TestQuestion, TestVariant
-from app.models.submission import Submission, SubmissionStatus, Answer
 from app.models.audit import AuditLog
+from app.models.question import ImageAsset, Question, QuestionType
+from app.models.submission import Answer, Submission, SubmissionStatus
 from app.models.system_config import SystemConfig
-from app.models.teacher_application import TeacherApplication, ApplicationStatus
+from app.models.teacher_application import ApplicationStatus, TeacherApplication
+from app.models.test import Test, TestQuestion, TestStatus, TestVariant
+from app.models.topic import Topic
+from app.models.user import Role, User
 
 __all__ = [
     "Base",
@@ -32,4 +32,3 @@ __all__ = [
     "TeacherApplication",
     "ApplicationStatus",
 ]
-

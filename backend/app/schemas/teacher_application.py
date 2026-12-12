@@ -13,6 +13,7 @@ from app.models.teacher_application import ApplicationStatus
 
 class TeacherApplicationCreate(BaseModel):
     """Создание заявки преподавателя"""
+
     email: EmailStr
     last_name: str = Field(..., min_length=1, max_length=100)
     first_name: str = Field(..., min_length=1, max_length=100)
@@ -22,6 +23,7 @@ class TeacherApplicationCreate(BaseModel):
 
 class TeacherApplicationResponse(BaseModel):
     """Ответ с заявкой"""
+
     id: UUID
     email: str
     last_name: str
@@ -40,14 +42,17 @@ class TeacherApplicationResponse(BaseModel):
 
 class TeacherApplicationReview(BaseModel):
     """Рассмотрение заявки администратором"""
+
     admin_comment: Optional[str] = None
 
 
 class TeacherApplicationApprove(TeacherApplicationReview):
     """Одобрение заявки (+ временный пароль генерируется на backend)"""
+
     pass
 
 
 class TeacherApplicationReject(TeacherApplicationReview):
     """Отклонение заявки"""
+
     pass

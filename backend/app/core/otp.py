@@ -53,9 +53,9 @@ class OtpVerifyOutcome:
 @dataclass(frozen=True)
 class OtpIssueOutcome:
     code: Optional[str]  # None if reused existing (we never expose the old code)
-    resend_after: int    # seconds until next resend is allowed; 0 = can resend now
-    reused: bool         # True if an active OTP already existed
-    limited: bool        # True if resend_count exceeded hourly cap
+    resend_after: int  # seconds until next resend is allowed; 0 = can resend now
+    reused: bool  # True if an active OTP already existed
+    limited: bool  # True if resend_count exceeded hourly cap
 
 
 # Lua script: atomic verify + consume.
@@ -121,13 +121,15 @@ class OtpService:
         if self._verify_sha:
             return self._verify_sha
         client = await get_redis_client()
-        # В тестах с fakeredis команда SCRIPT LOAD может не поддерживаться 
+        # В тестах с fakeredis команда SCRIPT LOAD может не поддерживаться
         # или возвращать ошибку. Для тестов используем fallback.
         try:
             self._verify_sha = await client.script_load(_VERIFY_CONSUME_LUA)
         except Exception as e:
             if "unknown command `script`" in str(e):
-                logger.warning("SCRIPT LOAD not supported by Redis client, using direct EVAL fallback")
+                logger.warning(
+                    "SCRIPT LOAD not supported by Redis client, using direct EVAL fallback"
+                )
                 return ""
             raise
         return self._verify_sha
@@ -192,9 +194,13 @@ class OtpService:
             mapping={
                 "code_hash": code_hash,
                 "attempts": "0",
-                "resend_count": str(int(existing.get("resend_count", 0)) + 1 if existing else 1),
+                "resend_count": str(
+                    int(existing.get("resend_count", 0)) + 1 if existing else 1
+                ),
                 "last_resend_at": str(now),
-                "issued_at": existing.get("issued_at", str(now)) if existing else str(now),
+                "issued_at": (
+                    existing.get("issued_at", str(now)) if existing else str(now)
+                ),
             },
         )
         pipe.expire(key, ttl)
@@ -235,7 +241,9 @@ class OtpService:
             if sha:
                 raw = await client.evalsha(sha, 1, key, code_hash, str(max_attempts))
             else:
-                raw = await client.eval(_VERIFY_CONSUME_LUA, 1, key, code_hash, str(max_attempts))
+                raw = await client.eval(
+                    _VERIFY_CONSUME_LUA, 1, key, code_hash, str(max_attempts)
+                )
         except Exception:
             # If script was evicted, reload and retry once.
             self._verify_sha = None
@@ -243,7 +251,9 @@ class OtpService:
             if sha:
                 raw = await client.evalsha(sha, 1, key, code_hash, str(max_attempts))
             else:
-                raw = await client.eval(_VERIFY_CONSUME_LUA, 1, key, code_hash, str(max_attempts))
+                raw = await client.eval(
+                    _VERIFY_CONSUME_LUA, 1, key, code_hash, str(max_attempts)
+                )
 
         tag = raw[0] if isinstance(raw, (list, tuple)) else raw
         if isinstance(tag, bytes):

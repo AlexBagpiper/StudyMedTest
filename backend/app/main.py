@@ -34,8 +34,12 @@ logging.getLogger("urllib3").setLevel(logging.WARNING)
 # SQLAlchemy в dev использует echo=True и вешает собственный handler на
 # sqlalchemy.engine.* — если дать propagation до root, каждая строка печатается
 # дважды. Отключаем propagation, чтобы остался только родной SA-формат.
-for _sa_logger in ("sqlalchemy.engine", "sqlalchemy.engine.Engine",
-                   "sqlalchemy.pool", "sqlalchemy.dialects"):
+for _sa_logger in (
+    "sqlalchemy.engine",
+    "sqlalchemy.engine.Engine",
+    "sqlalchemy.pool",
+    "sqlalchemy.dialects",
+):
     logging.getLogger(_sa_logger).propagate = False
 
 
@@ -46,15 +50,15 @@ async def lifespan(app: FastAPI):
     """
     # Startup
     print(f"[*] Starting {settings.PROJECT_NAME}...")
-    
+
     # Создание таблиц (в production использовать Alembic)
     # async with engine.begin() as conn:
     #     await conn.run_sync(Base.metadata.create_all)
-    
+
     print("[+] Application started successfully")
-    
+
     yield
-    
+
     # Shutdown
     print("[*] Shutting down...")
     await engine.dispose()
@@ -105,6 +109,7 @@ app.add_middleware(SlowAPIMiddleware)
 # Подключение роутеров
 app.include_router(api_v1_router, prefix="/api/v1")
 
+
 # Глобальный обработчик ошибок
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
@@ -113,11 +118,14 @@ async def global_exception_handler(request: Request, exc: Exception):
     """
     # Логирование ошибки в stdout (видно в логах сервера)
     import traceback
+
     error_traceback = traceback.format_exc()
-    print(f"[ERROR] {request.method} {request.url.path}: {type(exc).__name__}: {str(exc)}")
+    print(
+        f"[ERROR] {request.method} {request.url.path}: {type(exc).__name__}: {str(exc)}"
+    )
     if settings.ENVIRONMENT == "development":
         print(f"[ERROR] Traceback:\n{error_traceback}")
-    
+
     # В development режиме возвращаем детальную информацию об ошибке
     if settings.ENVIRONMENT == "development":
         return JSONResponse(
@@ -127,15 +135,16 @@ async def global_exception_handler(request: Request, exc: Exception):
                 "error": str(exc),
                 "error_type": type(exc).__name__,
                 "path": str(request.url.path),
-                "traceback": error_traceback
-            }
+                "traceback": error_traceback,
+            },
         )
     else:
         # В production возвращаем только общую ошибку
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": "Internal server error"}
+            content={"detail": "Internal server error"},
         )
+
 
 # Prometheus metrics endpoint
 metrics_app = make_asgi_app()
@@ -152,7 +161,7 @@ async def health_check():
             "status": "healthy",
             "version": settings.APP_VERSION,
             "revision": settings.APP_REVISION,
-            "service": f"{settings.PROJECT_NAME.lower().replace(' ', '-')}-backend"
+            "service": f"{settings.PROJECT_NAME.lower().replace(' ', '-')}-backend",
         }
     )
 
@@ -167,18 +176,17 @@ async def root():
         "version": settings.APP_VERSION,
         "revision": settings.APP_REVISION,
         "docs": "/docs",
-        "health": "/health"
+        "health": "/health",
     }
 
 
 if __name__ == "__main__":
     import uvicorn
-    
+
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",  # nosec B104
         port=8000,
         reload=True,
-        log_level="info"
+        log_level="info",
     )
-

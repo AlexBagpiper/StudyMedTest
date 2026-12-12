@@ -12,19 +12,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.redis import delete_key, get_json, set_json
 from app.core.security import get_current_user, get_password_hash
-from app.core.redis import set_json, get_json, delete_key
-from app.models.user import User, Role
-from app.schemas.user import UserCreate, UserResponse, UserUpdate, EmailChangeRequest, EmailChangeConfirm
+from app.models.user import Role, User
+from app.schemas.user import (
+    EmailChangeConfirm,
+    EmailChangeRequest,
+    UserCreate,
+    UserResponse,
+    UserUpdate,
+)
 from app.services.email import get_email_sender
 
 router = APIRouter()
 
 
 @router.get("/me", response_model=UserResponse)
-async def get_current_user_info(
-    current_user: User = Depends(get_current_user)
-):
+async def get_current_user_info(current_user: User = Depends(get_current_user)):
     """
     Получение информации о текущем пользователе
     """
@@ -35,23 +39,23 @@ async def get_current_user_info(
 async def update_current_user(
     user_update: UserUpdate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Обновление профиля текущего пользователя
     """
-    update_data = user_update.model_dump(exclude_unset=True, mode='json')
-    
+    update_data = user_update.model_dump(exclude_unset=True, mode="json")
+
     # Хеширование пароля если он изменяется
     if "password" in update_data:
         update_data["password_hash"] = get_password_hash(update_data.pop("password"))
-    
+
     for field, value in update_data.items():
         setattr(current_user, field, value)
-    
+
     await db.commit()
     await db.refresh(current_user)
-    
+
     return current_user
 
 
@@ -59,41 +63,41 @@ async def update_current_user(
 async def request_email_change(
     request: EmailChangeRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Запрос на смену email. Отправляет код подтверждения на новый email.
     """
     new_email = request.new_email
-    
+
     # Проверяем что новый email не занят
     result = await db.execute(select(User).where(User.email == new_email))
     if result.scalar_one_or_none():
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
-    
+
     # Генерируем 6-значный код
-    code = ''.join([str(secrets.randbelow(10)) for _ in range(6)])
-    
+    code = "".join([str(secrets.randbelow(10)) for _ in range(6)])
+
     # Сохраняем данные в Redis (на 15 минут)
     change_data = {
         "new_email": new_email,
         "code": code,
-        "user_id": str(current_user.id)
+        "user_id": str(current_user.id),
     }
     await set_json(f"email_change:{current_user.id}", change_data, expire=900)
-    
+
     # Отправляем код на новый email через фабрику EmailSender (Celery/sync)
     await get_email_sender().send_email_change(new_email, code)
-    
+
     # В dev режиме возвращаем код в ответе для удобства тестирования
     from app.core.config import settings
+
     response = {"message": "Confirmation code sent to new email", "email": new_email}
     if settings.ENVIRONMENT == "development":
         response["dev_code"] = code
-    
+
     return response
 
 
@@ -101,59 +105,60 @@ async def request_email_change(
 async def confirm_email_change(
     request: EmailChangeConfirm,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Подтверждение смены email по коду из письма (данные из Redis).
     """
     # Ищем данные в Redis
     change_data = await get_json(f"email_change:{current_user.id}")
-    
+
     if not change_data:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No pending email change request or code expired"
+            detail="No pending email change request or code expired",
         )
-    
+
     # Проверяем код
     if change_data["code"] != request.code:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid confirmation code"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid confirmation code"
         )
-    
+
     new_email = change_data["new_email"]
-    
+
     # Ещё раз проверяем что email не занят (на случай race condition)
     result = await db.execute(select(User).where(User.email == new_email))
     if result.scalar_one_or_none():
         await delete_key(f"email_change:{current_user.id}")
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email already registered"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
-    
+
     # Меняем email в основной БД
     old_email = current_user.email
     current_user.email = new_email
-    
+
     # Очищаем старые поля (если они были заполнены ранее)
     current_user.pending_email = None
     current_user.email_change_code = None
     current_user.email_change_expires = None
-    
+
     await db.commit()
-    
+
     # Удаляем данные из Redis
     await delete_key(f"email_change:{current_user.id}")
-    
-    return {"message": "Email changed successfully", "old_email": old_email, "new_email": current_user.email}
+
+    return {
+        "message": "Email changed successfully",
+        "old_email": old_email,
+        "new_email": current_user.email,
+    }
 
 
 @router.delete("/me/cancel-email-change")
 async def cancel_email_change(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """
     Отмена запроса на смену email.
@@ -168,31 +173,30 @@ async def list_users(
     limit: int = 100,
     role: Role = None,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Список пользователей (только для admin и teacher)
     """
     if current_user.role not in [Role.ADMIN, Role.TEACHER]:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
         )
-    
+
     query = select(User)
-    
+
     # Фильтр по роли
     if role:
         query = query.where(User.role == role)
-    
+
     # Teacher может видеть только студентов
     if current_user.role == Role.TEACHER:
         query = query.where(User.role == Role.STUDENT)
-    
+
     query = query.offset(skip).limit(limit)
     result = await db.execute(query)
     users = result.scalars().all()
-    
+
     return users
 
 
@@ -200,25 +204,24 @@ async def list_users(
 async def create_user(
     user_in: UserCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Создание пользователя (только admin может создавать teacher и admin)
     """
     if current_user.role != Role.ADMIN:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admin can create users"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only admin can create users"
         )
-    
+
     # Проверка существования
     result = await db.execute(select(User).where(User.email == user_in.email))
     if result.scalar_one_or_none():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User with this email already exists"
+            detail="User with this email already exists",
         )
-    
+
     user = User(
         email=user_in.email,
         password_hash=get_password_hash(user_in.password),
@@ -228,11 +231,11 @@ async def create_user(
         role=user_in.role,
         is_active=True,
     )
-    
+
     db.add(user)
     await db.commit()
     await db.refresh(user)
-    
+
     return user
 
 
@@ -240,27 +243,28 @@ async def create_user(
 async def get_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Получение информации о пользователе
     """
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    
+
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
-    
+
     # Проверка прав доступа
-    if current_user.role not in [Role.ADMIN, Role.TEACHER] and current_user.id != user_id:
+    if (
+        current_user.role not in [Role.ADMIN, Role.TEACHER]
+        and current_user.id != user_id
+    ):
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
         )
-    
+
     return user
 
 
@@ -268,28 +272,25 @@ async def get_user(
 async def delete_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Удаление пользователя (только admin)
     """
     if current_user.role != Role.ADMIN:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admin can delete users"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only admin can delete users"
         )
-    
+
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    
+
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
-    
+
     await db.delete(user)
     await db.commit()
-    
-    return None
 
+    return None

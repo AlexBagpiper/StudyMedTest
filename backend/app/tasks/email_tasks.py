@@ -12,11 +12,14 @@ Design notes:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import smtplib
 import socket
 from typing import Optional
 
+from app.core.database import AsyncSessionLocal
+from app.services.audit_service import audit_service
 from app.services.email.smtp_backend import send_blocking
 from app.services.email.templates import (
     render_email_change,
@@ -26,11 +29,9 @@ from app.services.email.templates import (
     render_verification_email,
 )
 from app.tasks.celery_app import celery_app
-from app.core.database import AsyncSessionLocal
-from app.services.audit_service import audit_service
-import asyncio
 
 logger = logging.getLogger(__name__)
+
 
 def run_async(coro):
     """Безопасный запуск асинхронного кода из синхронной среды Celery"""
@@ -39,13 +40,15 @@ def run_async(coro):
     except RuntimeError:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
-    
+
     if loop.is_running():
         import nest_asyncio
+
         nest_asyncio.apply()
         return loop.run_until_complete(coro)
     else:
         return loop.run_until_complete(coro)
+
 
 _RETRY_EXCEPTIONS = (
     smtplib.SMTPException,
@@ -68,7 +71,7 @@ _RETRY_EXCEPTIONS = (
 )
 def send_verification_email_task(self, to_email: str, code: str) -> None:
     rendered = render_verification_email(code)
-    
+
     async def _log_and_send():
         async with AsyncSessionLocal() as db:
             try:
@@ -77,14 +80,18 @@ def send_verification_email_task(self, to_email: str, code: str) -> None:
                 await audit_service.log_event(
                     db=db,
                     action="email.sent",
-                    details={"email": to_email, "type": "verification"}
+                    details={"email": to_email, "type": "verification"},
                 )
                 await db.commit()
             except Exception as e:
                 await audit_service.log_event(
                     db=db,
                     action="email.failed",
-                    details={"email": to_email, "type": "verification", "error": str(e)}
+                    details={
+                        "email": to_email,
+                        "type": "verification",
+                        "error": str(e),
+                    },
                 )
                 await db.commit()
                 raise e
@@ -105,7 +112,7 @@ def send_verification_email_task(self, to_email: str, code: str) -> None:
 )
 def send_email_change_task(self, to_email: str, code: str) -> None:
     rendered = render_email_change(code, to_email)
-    
+
     async def _log_and_send():
         async with AsyncSessionLocal() as db:
             try:
@@ -113,14 +120,18 @@ def send_email_change_task(self, to_email: str, code: str) -> None:
                 await audit_service.log_event(
                     db=db,
                     action="email.sent",
-                    details={"email": to_email, "type": "email_change"}
+                    details={"email": to_email, "type": "email_change"},
                 )
                 await db.commit()
             except Exception as e:
                 await audit_service.log_event(
                     db=db,
                     action="email.failed",
-                    details={"email": to_email, "type": "email_change", "error": str(e)}
+                    details={
+                        "email": to_email,
+                        "type": "email_change",
+                        "error": str(e),
+                    },
                 )
                 await db.commit()
                 raise e

@@ -38,11 +38,11 @@ def get_password_hash(password: str) -> str:
 def create_access_token(
     subject: Union[str, Any],
     expires_delta: Optional[timedelta] = None,
-    additional_claims: Optional[dict] = None
+    additional_claims: Optional[dict] = None,
 ) -> str:
     """
     Создание JWT access token
-    
+
     Args:
         subject: user_id или другой идентификатор
         expires_delta: время жизни токена
@@ -54,23 +54,20 @@ def create_access_token(
         expire = datetime.utcnow() + timedelta(
             minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
         )
-    
+
     to_encode = {"exp": expire, "sub": str(subject)}
-    
+
     if additional_claims:
         to_encode.update(additional_claims)
-    
+
     encoded_jwt = jwt.encode(
-        to_encode,
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
+        to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
     )
     return encoded_jwt
 
 
 def create_refresh_token(
-    subject: Union[str, Any],
-    expires_delta: Optional[timedelta] = None
+    subject: Union[str, Any], expires_delta: Optional[timedelta] = None
 ) -> str:
     """
     Создание refresh token
@@ -78,16 +75,12 @@ def create_refresh_token(
     if expires_delta:
         expire = datetime.utcnow() + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(
-            days=settings.REFRESH_TOKEN_EXPIRE_DAYS
-        )
-    
+        expire = datetime.utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
+
     to_encode = {"exp": expire, "sub": str(subject), "type": "refresh"}
-    
+
     encoded_jwt = jwt.encode(
-        to_encode,
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
+        to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM
     )
     return encoded_jwt
 
@@ -98,9 +91,7 @@ def decode_token(token: str) -> dict:
     """
     try:
         payload = jwt.decode(
-            token,
-            settings.SECRET_KEY,
-            algorithms=[settings.ALGORITHM]
+            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
         )
         return payload
     except JWTError:
@@ -111,97 +102,93 @@ def decode_token(token: str) -> dict:
         )
 
 
-async def get_current_user_id(
-    token: str = Depends(oauth2_scheme)
-) -> str:
+async def get_current_user_id(token: str = Depends(oauth2_scheme)) -> str:
     """
     Получение user_id из токена
-    
+
     Dependency для защищенных endpoints
     """
     payload = decode_token(token)
     user_id: str = payload.get("sub")
-    
+
     if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Не удалось проверить учётные данные.",
         )
-    
+
     return user_id
 
 
 async def get_current_user(
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Depends(get_current_user_id)
+    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_current_user_id)
 ):
     """
     Получение текущего пользователя из БД
-    
+
     Будет реализовано после создания User model
     """
-    from app.models.user import User
     from sqlalchemy import select
-    
+
+    from app.models.user import User
+
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    
+
     if user is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="User not found"
         )
-    
+
     return user
 
 
 def require_role(*allowed_roles: str):
     """
     Декоратор для проверки роли пользователя
-    
+
     Usage:
         @router.get("/admin-only")
         @require_role("admin")
         async def admin_endpoint(current_user = Depends(get_current_user)):
             ...
     """
-    def role_checker(current_user = Depends(get_current_user)):
+
+    def role_checker(current_user=Depends(get_current_user)):
         if current_user.role not in allowed_roles:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not enough permissions"
+                status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
             )
         return current_user
-    
+
     return role_checker
 
 
 def require_permission(permission: str):
     """
     Декоратор для проверки конкретного permission
-    
+
     Usage:
         @router.post("/questions")
         @require_permission("question:create")
         async def create_question(current_user = Depends(get_current_user)):
             ...
     """
-    from app.models.user import Role, PERMISSIONS
-    
-    def permission_checker(current_user = Depends(get_current_user)):
+    from app.models.user import PERMISSIONS, Role
+
+    def permission_checker(current_user=Depends(get_current_user)):
         user_permissions = PERMISSIONS.get(current_user.role, [])
-        
+
         # Admin имеет все права
         if "*" in user_permissions:
             return current_user
-        
+
         if permission not in user_permissions:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission '{permission}' required"
+                detail=f"Permission '{permission}' required",
             )
-        
-        return current_user
-    
-    return permission_checker
 
+        return current_user
+
+    return permission_checker

@@ -16,6 +16,7 @@ class AnswerCreate(BaseModel):
     """
     Схема для создания/обновления ответа
     """
+
     question_id: UUID
     student_answer: Optional[str] = None
     annotation_data: Optional[Dict[str, Any]] = None
@@ -25,6 +26,7 @@ class AnswerUpdate(BaseModel):
     """
     Схема для обновления ответа
     """
+
     student_answer: Optional[str] = None
     annotation_data: Optional[Dict[str, Any]] = None
 
@@ -33,6 +35,7 @@ class AnswerResponse(BaseModel):
     """
     Схема ответа на вопрос
     """
+
     id: UUID
     submission_id: UUID
     question_id: UUID
@@ -51,6 +54,7 @@ class BulkDeleteRequest(BaseModel):
     """
     Схема для массового удаления
     """
+
     ids: List[UUID]
 
 
@@ -58,6 +62,7 @@ class SubmissionEventCreate(BaseModel):
     """
     Схема для логирования событий прохождения теста
     """
+
     event_type: str
     details: Optional[Dict[str, Any]] = None
 
@@ -66,6 +71,7 @@ class SubmissionCreate(BaseModel):
     """
     Схема для создания submission
     """
+
     variant_id: UUID
 
 
@@ -73,6 +79,7 @@ class SubmissionResponse(BaseModel):
     """
     Схема ответа с submission
     """
+
     id: UUID
     student_id: UUID
     student: Optional[UserResponse] = None
@@ -88,9 +95,9 @@ class SubmissionResponse(BaseModel):
     attempt_number: int = 1
     result: Optional[Dict[str, Any]] = None
     answers: List[AnswerResponse] = []
-    
+
     # Добавляем лимит времени для фронтенда
-    time_limit: Optional[int] = None # в минутах
+    time_limit: Optional[int] = None  # в минутах
     # Оставшееся время в секундах (вычисляется на сервере для точности)
     remaining_seconds: Optional[int] = None
 
@@ -99,6 +106,7 @@ class SubmissionResponse(BaseModel):
 
 class PaginatedSubmissionsResponse(BaseModel):
     """Пагинированный список submissions"""
+
     items: List[SubmissionResponse]
     total: int
     skip: int
@@ -109,6 +117,7 @@ class RetakePermissionCreate(BaseModel):
     """
     Схема для выдачи разрешения на пересдачу
     """
+
     student_id: UUID
     test_id: UUID
     comment: Optional[str] = None
@@ -118,6 +127,7 @@ class RetakePermissionResponse(BaseModel):
     """
     Схема ответа для разрешения на пересдачу
     """
+
     id: UUID
     test_id: UUID
     student_id: UUID
@@ -127,4 +137,3 @@ class RetakePermissionResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
-

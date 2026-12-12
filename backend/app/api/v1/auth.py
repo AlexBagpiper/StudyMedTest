@@ -21,8 +21,8 @@ Design notes:
 
 import json
 import logging
-from typing import Optional
 from datetime import datetime
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -51,8 +51,8 @@ from app.schemas.user import (
     Token,
     VerifyEmailResponse,
 )
-from app.services.email import get_email_sender
 from app.services.audit_service import audit_service
+from app.services.email import get_email_sender
 
 logger = logging.getLogger(__name__)
 
@@ -67,16 +67,26 @@ def _normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-async def _save_draft(email: str, password: str, last_name: str, first_name: str, middle_name: Optional[str]) -> None:
+async def _save_draft(
+    email: str,
+    password: str,
+    last_name: str,
+    first_name: str,
+    middle_name: Optional[str],
+) -> None:
     client = await get_redis_client()
-    payload = json.dumps({
-        "email": email,
-        "password_hash": get_password_hash(password),
-        "last_name": last_name,
-        "first_name": first_name,
-        "middle_name": middle_name,
-    })
-    await client.set(_draft_key(email), payload, ex=settings.REGISTRATION_DRAFT_TTL_SECONDS)
+    payload = json.dumps(
+        {
+            "email": email,
+            "password_hash": get_password_hash(password),
+            "last_name": last_name,
+            "first_name": first_name,
+            "middle_name": middle_name,
+        }
+    )
+    await client.set(
+        _draft_key(email), payload, ex=settings.REGISTRATION_DRAFT_TTL_SECONDS
+    )
 
 
 async def _load_draft(email: str) -> Optional[dict]:
@@ -125,7 +135,9 @@ async def register(
     # send a new code but DO NOT overwrite the victim's draft. The legitimate
     # user still has their original code valid.
     existing_draft = await _load_draft(email)
-    if existing_draft and not verify_password(user_in.password, existing_draft["password_hash"]):
+    if existing_draft and not verify_password(
+        user_in.password, existing_draft["password_hash"]
+    ):
         logger.warning("register.draft_conflict email=%s", email)
         return RegistrationAccepted(
             message="Если email корректен, код подтверждения отправлен.",
@@ -149,11 +161,7 @@ async def register(
         request=request,
         db=db,
         action="auth.register_start",
-        details={
-            "email": email,
-            "reused": outcome.reused,
-            "limited": outcome.limited
-        }
+        details={"email": email, "reused": outcome.reused, "limited": outcome.limited},
     )
 
     if outcome.limited:
@@ -173,7 +181,7 @@ async def register(
                 request=request,
                 db=db,
                 action="auth.email_dispatch_failed",
-                details={"email": email, "error": str(exc)}
+                details={"email": email, "error": str(exc)},
             )
             # Best-effort: keep draft + OTP so user can resend; don't leak error.
 
@@ -181,10 +189,12 @@ async def register(
             logger.info("register.dev_code email=%s code=%s", email, outcome.code)
             # print() дублирует в stdout: виден в uvicorn-консоли даже если
             # root-логгер не был сконфигурирован (например, при запуске тестов).
-            print(f"\n[DEV] Verification code for {email}: {outcome.code}\n", flush=True)
+            print(
+                f"\n[DEV] Verification code for {email}: {outcome.code}\n", flush=True
+            )
 
     return RegistrationAccepted(
-            message="Если email корректен, код подтверждения отправлен.",
+        message="Если email корректен, код подтверждения отправлен.",
         email=email,
         resend_after=outcome.resend_after,
     )
@@ -225,7 +235,7 @@ async def verify_email(
                 request=request,
                 db=db,
                 action="auth.verify_failed",
-                details={"email": email, "reason": "draft_expired"}
+                details={"email": email, "reason": "draft_expired"},
             )
             raise HTTPException(
                 status_code=status.HTTP_410_GONE,
@@ -250,7 +260,7 @@ async def verify_email(
                 db=db,
                 action="auth.verify_success",
                 user_id=user.id,
-                details={"email": email}
+                details={"email": email},
             )
         except IntegrityError:
             # Someone else won the race and created the user — treat as success.
@@ -259,7 +269,7 @@ async def verify_email(
                 request=request,
                 db=db,
                 action="auth.verify_success",
-                details={"email": email, "note": "race_won_by_other"}
+                details={"email": email, "note": "race_won_by_other"},
             )
         finally:
             await _drop_draft(email)
@@ -271,7 +281,11 @@ async def verify_email(
             request=request,
             db=db,
             action="auth.verify_failed",
-            details={"email": email, "reason": "invalid_code", "attempts_left": outcome.attempts_left}
+            details={
+                "email": email,
+                "reason": "invalid_code",
+                "attempts_left": outcome.attempts_left,
+            },
         )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -284,7 +298,7 @@ async def verify_email(
             request=request,
             db=db,
             action="auth.verify_failed",
-            details={"email": email, "reason": "too_many_attempts"}
+            details={"email": email, "reason": "too_many_attempts"},
         )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -336,7 +350,7 @@ async def resend_verification(
             request=request,
             db=db,
             action="auth.resend_failed",
-            details={"email": email, "reason": "no_draft"}
+            details={"email": email, "reason": "no_draft"},
         )
         return RegistrationAccepted(
             message="Если email корректен, код подтверждения отправлен.",
@@ -349,7 +363,7 @@ async def resend_verification(
         request=request,
         db=db,
         action="auth.resend_start",
-        details={"email": email, "limited": outcome.limited}
+        details={"email": email, "limited": outcome.limited},
     )
     if outcome.code is not None and not outcome.limited:
         try:
@@ -360,15 +374,18 @@ async def resend_verification(
                 request=request,
                 db=db,
                 action="auth.email_dispatch_failed",
-                details={"email": email, "error": str(exc), "context": "resend"}
+                details={"email": email, "error": str(exc), "context": "resend"},
             )
 
         if settings.ENVIRONMENT == "development":
             logger.info("resend.dev_code email=%s code=%s", email, outcome.code)
-            print(f"\n[DEV] Resent verification code for {email}: {outcome.code}\n", flush=True)
+            print(
+                f"\n[DEV] Resent verification code for {email}: {outcome.code}\n",
+                flush=True,
+            )
 
     return RegistrationAccepted(
-            message="Если email корректен, код подтверждения отправлен.",
+        message="Если email корректен, код подтверждения отправлен.",
         email=email,
         resend_after=outcome.resend_after,
     )
@@ -382,7 +399,9 @@ async def login(
     """
     OAuth2 compatible authentication (username = email).
     """
-    result = await db.execute(select(User).where(User.email == form_data.username.lower()))
+    result = await db.execute(
+        select(User).where(User.email == form_data.username.lower())
+    )
     user = result.scalar_one_or_none()
 
     if not user or not verify_password(form_data.password, user.password_hash):

@@ -16,7 +16,7 @@ celery_app = Celery(
         "app.tasks.evaluation_tasks",
         "app.tasks.email_tasks",
         "app.tasks.maintenance_tasks",
-    ]
+    ],
 )
 
 # Конфигурация
@@ -65,4 +65,3 @@ celery_app.conf.task_annotations = {
 
 if __name__ == "__main__":
     celery_app.start()
-

@@ -22,15 +22,17 @@ logger = logging.getLogger(__name__)
 # RFC 2606 / 6761 reserved names. Sending to these from prod (deploy --smoke,
 # locust, agent DNS probes) hits a null MX on example.com and floods postmaster
 # with DSNs. Skip at the SMTP layer so OTP/queue tests still succeed.
-_RESERVED_DOMAINS = frozenset({
-    "example.com",
-    "example.net",
-    "example.org",
-    "example.edu",
-    "invalid",
-    "test",
-    "localhost",
-})
+_RESERVED_DOMAINS = frozenset(
+    {
+        "example.com",
+        "example.net",
+        "example.org",
+        "example.edu",
+        "invalid",
+        "test",
+        "localhost",
+    }
+)
 
 
 def _is_reserved_recipient(to_email: str) -> bool:
@@ -52,12 +54,14 @@ _SMTPS_PORT = 465
 
 # Yandex Cloud allows outbound TCP/25 only to Yandex Mail MX. Direct delivery
 # from this VM to Gmail/Mail.ru times out; those need Яндекс 360 SMTPS 465.
-_YANDEX_MAIL_DOMAINS = frozenset({
-    "yandex.ru",
-    "yandex.com",
-    "yandex.net",
-    "ya.ru",
-})
+_YANDEX_MAIL_DOMAINS = frozenset(
+    {
+        "yandex.ru",
+        "yandex.com",
+        "yandex.net",
+        "ya.ru",
+    }
+)
 
 
 def _recipient_domain(to_email: str) -> str:
