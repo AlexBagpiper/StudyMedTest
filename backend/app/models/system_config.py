@@ -1,7 +1,10 @@
-from sqlalchemy import Column, String, JSON
-from app.core.database import Base
 from uuid import uuid4
+
+from sqlalchemy import JSON, Column, String
 from sqlalchemy.dialects.postgresql import UUID
+
+from app.core.database import Base
+
 
 class SystemConfig(Base):
     __tablename__ = "system_configs"

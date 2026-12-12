@@ -25,8 +25,7 @@ class EmailSender(ABC):
     @abstractmethod
     async def send_teacher_application_notification(
         self, admin_email: str, teacher_email: str, full_name: str
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abstractmethod
     async def send_teacher_account_created(
@@ -35,8 +34,7 @@ class EmailSender(ABC):
         full_name: str,
         temporary_password: str,
         admin_comment: Optional[str] = None,
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abstractmethod
     async def send_teacher_application_rejected(
@@ -44,5 +42,4 @@ class EmailSender(ABC):
         teacher_email: str,
         full_name: str,
         admin_comment: Optional[str] = None,
-    ) -> None:
-        ...
+    ) -> None: ...

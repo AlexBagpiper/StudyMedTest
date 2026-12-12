@@ -8,16 +8,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.models.user import Role
 from app.models.question import QuestionType
-from app.schemas.topic import TopicResponse
+from app.models.user import Role
 from app.schemas.annotation import AnnotationData
+from app.schemas.topic import TopicResponse
 
 
 class ImageAssetResponse(BaseModel):
     """
     Схема ответа для ImageAsset
     """
+
     id: UUID
     filename: str
     storage_path: str
@@ -34,6 +35,7 @@ class QuestionBase(BaseModel):
     """
     Базовая схема вопроса
     """
+
     type: QuestionType
     content: str = Field(..., min_length=1)
     topic_id: Optional[UUID] = None
@@ -49,6 +51,7 @@ class QuestionCreate(QuestionBase):
     """
     Схема для создания вопроса
     """
+
     image_id: Optional[UUID] = None
 
 
@@ -56,6 +59,7 @@ class QuestionUpdate(BaseModel):
     """
     Схема для обновления вопроса
     """
+
     content: Optional[str] = Field(None, min_length=1)
     topic_id: Optional[UUID] = None
     difficulty: Optional[int] = Field(None, ge=1, le=5)
@@ -78,6 +82,7 @@ class QuestionResponse(QuestionBase):
     """
     Схема ответа с вопросом
     """
+
     id: UUID
     author_id: UUID
     author: Optional[QuestionAuthor] = None
@@ -92,8 +97,8 @@ class QuestionResponse(QuestionBase):
 
 class PaginatedQuestionsResponse(BaseModel):
     """Пагинированный список вопросов"""
+
     items: List[QuestionResponse]
     total: int
     skip: int
     limit: int
-

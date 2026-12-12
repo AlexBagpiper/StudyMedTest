@@ -11,6 +11,7 @@ isort==5.13.2
 flake8==7.0.0
 mypy==1.8.0
 bandit==1.7.7
+pip-audit==2.10.1
 # safety несовместим с pydantic 2.x; при необходимости: pip install safety в отдельном venv
 
 # Registration / OTP tests — [lua] extra нужен для EVAL/SCRIPT LOAD.

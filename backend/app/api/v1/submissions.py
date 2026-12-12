@@ -2,35 +2,34 @@
 Submissions endpoints
 """
 
+import logging
+from datetime import datetime, timedelta
 from typing import List, Optional
 from uuid import UUID
-from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy import select, func
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload, joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models.user import User, Role
-from app.models.submission import Submission, SubmissionStatus, Answer, RetakePermission
-from app.models.test import TestVariant, Test
 from app.models.question import Question
+from app.models.submission import Answer, RetakePermission, Submission, SubmissionStatus
+from app.models.test import Test, TestVariant
+from app.models.user import Role, User
 from app.schemas.submission import (
-    SubmissionCreate,
-    SubmissionResponse,
-    PaginatedSubmissionsResponse,
     AnswerCreate,
-    AnswerUpdate,
     AnswerResponse,
+    AnswerUpdate,
     BulkDeleteRequest,
-    SubmissionEventCreate,
+    PaginatedSubmissionsResponse,
     RetakePermissionCreate,
     RetakePermissionResponse,
+    SubmissionCreate,
+    SubmissionEventCreate,
+    SubmissionResponse,
 )
-
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +40,7 @@ router = APIRouter()
 async def start_submission(
     submission_in: SubmissionCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Начать прохождение теста (создание submission)
@@ -53,20 +52,18 @@ async def start_submission(
         .where(TestVariant.id == submission_in.variant_id)
     )
     variant = result.scalar_one_or_none()
-    
+
     if not variant:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Test variant not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Test variant not found"
         )
-    
+
     # Проверка статуса теста
     if variant.test.status != "published":
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Test is not published"
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Test is not published"
         )
-    
+
     # 1. Проверяем наличие существующих попыток этого студента для этого теста
     # Нам нужно найти все submissions студента для любого варианта этого же теста
     result = await db.execute(
@@ -74,16 +71,23 @@ async def start_submission(
         .join(TestVariant)
         .where(
             Submission.student_id == current_user.id,
-            TestVariant.test_id == variant.test_id
+            TestVariant.test_id == variant.test_id,
         )
         .order_by(Submission.attempt_number.desc())
     )
     existing_submissions = result.scalars().all()
-    
+
     attempt_number = 1
     if existing_submissions:
         # Если есть незавершенная попытка, возвращаем её
-        in_progress = next((s for s in existing_submissions if s.status == SubmissionStatus.IN_PROGRESS), None)
+        in_progress = next(
+            (
+                s
+                for s in existing_submissions
+                if s.status == SubmissionStatus.IN_PROGRESS
+            ),
+            None,
+        )
         if in_progress:
             # Если это тот же вариант или мы разрешаем продолжать другой вариант (обычно тот же)
             # В текущей реализации просто возвращаем её
@@ -95,30 +99,31 @@ async def start_submission(
             .where(
                 RetakePermission.student_id == current_user.id,
                 RetakePermission.test_id == variant.test_id,
-                RetakePermission.submission_id == None  # Разрешение еще не использовано
+                RetakePermission.submission_id
+                == None,  # Разрешение еще не использовано
             )
             .order_by(RetakePermission.created_at.desc())
         )
         permission = result.scalar_one_or_none()
-        
+
         if not permission:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Test already submitted. Request a retake from your teacher."
+                detail="Test already submitted. Request a retake from your teacher.",
             )
-        
+
         attempt_number = existing_submissions[0].attempt_number + 1
-        
+
         # Создание submission
         submission = Submission(
             student_id=current_user.id,
             variant_id=submission_in.variant_id,
             status=SubmissionStatus.IN_PROGRESS,
-            attempt_number=attempt_number
+            attempt_number=attempt_number,
         )
         db.add(submission)
-        await db.flush() # Получаем ID
-        
+        await db.flush()  # Получаем ID
+
         # Привязываем разрешение к новому submission
         permission.submission_id = submission.id
     else:
@@ -127,27 +132,29 @@ async def start_submission(
             student_id=current_user.id,
             variant_id=submission_in.variant_id,
             status=SubmissionStatus.IN_PROGRESS,
-            attempt_number=1
+            attempt_number=1,
         )
         db.add(submission)
 
     await db.commit()
-    
+
     # Релоад со всеми связями для ответа
     result = await db.execute(
         select(Submission)
         .options(
             selectinload(Submission.answers),
             selectinload(Submission.student),
-            selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+            selectinload(Submission.variant)
+            .selectinload(TestVariant.test)
+            .selectinload(Test.author),
         )
         .where(Submission.id == submission.id)
     )
     submission = result.scalar_one()
-    
+
     # Добавляем time_limit в объект для схемы
     submission.time_limit = submission.variant.test.settings.get("time_limit")
-    
+
     return submission
 
 
@@ -155,7 +162,7 @@ async def start_submission(
 async def get_submission(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Получение submission с ответами
@@ -165,32 +172,33 @@ async def get_submission(
         .options(
             selectinload(Submission.answers),
             selectinload(Submission.student),
-            selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+            selectinload(Submission.variant)
+            .selectinload(TestVariant.test)
+            .selectinload(Test.author),
         )
         .where(Submission.id == submission_id)
     )
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
         )
-    
+
     # Проверка прав доступа
     if current_user.role == Role.STUDENT and submission.student_id != current_user.id:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
         )
-    
+
     # Фильтрация детальной оценки для студентов
     if current_user.role == Role.STUDENT:
-        # Мы не должны изменять объекты submission.answers напрямую, 
+        # Мы не должны изменять объекты submission.answers напрямую,
         # так как SQLAlchemy может синхронизировать эти изменения с БД (удалить данные).
         # Вместо этого мы создаем копию submission для ответа.
         # Но проще всего - создать транзитный объект или глубокую копию.
         from copy import deepcopy
+
         submission_copy = deepcopy(submission)
         if submission_copy.answers:
             for answer in submission_copy.answers:
@@ -203,29 +211,31 @@ async def get_submission(
                     answer.evaluation = new_eval
         return submission_copy
 
-    # ВАЖНО: Если это первый запрос к submission (нет ответов), 
+    # ВАЖНО: Если это первый запрос к submission (нет ответов),
     # обновляем started_at на текущий момент
     # Это гарантирует, что таймер начинается с момента открытия страницы теста
     if submission.status == SubmissionStatus.IN_PROGRESS and not submission.answers:
         submission.started_at = datetime.utcnow()
         await db.commit()
-    
+
     # Добавляем time_limit в объект для схемы
     submission.time_limit = submission.variant.test.settings.get("time_limit")
-    
+
     # Вычисляем оставшееся время на сервере для точности
     if submission.status == SubmissionStatus.IN_PROGRESS and submission.time_limit:
         try:
             time_limit_int = int(submission.time_limit)
             limit_ms = time_limit_int * 60 * 1000
-            elapsed_ms = (datetime.utcnow() - submission.started_at).total_seconds() * 1000
+            elapsed_ms = (
+                datetime.utcnow() - submission.started_at
+            ).total_seconds() * 1000
             remaining_ms = max(0, limit_ms - elapsed_ms)
             submission.remaining_seconds = int(remaining_ms / 1000)
         except (ValueError, TypeError):
             submission.remaining_seconds = None
     else:
         submission.remaining_seconds = None
-    
+
     return submission
 
 
@@ -234,7 +244,7 @@ async def create_or_update_answer(
     submission_id: UUID,
     answer_in: AnswerCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Создание или обновление ответа на вопрос
@@ -246,25 +256,23 @@ async def create_or_update_answer(
         .where(Submission.id == submission_id)
     )
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
         )
-    
+
     # Проверка прав доступа
     if submission.student_id != current_user.id:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
         )
-    
+
     # Проверка статуса
     if submission.status != SubmissionStatus.IN_PROGRESS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Submission is not in progress"
+            detail="Submission is not in progress",
         )
 
     # Проверка времени
@@ -278,16 +286,16 @@ async def create_or_update_answer(
     if time_limit is not None:
         if datetime.utcnow() > submission.started_at + timedelta(minutes=time_limit):
             is_late = True
-    
+
     # Сохранение ответа (даже если время вышло, мы фиксируем последнее состояние)
     result = await db.execute(
         select(Answer).where(
             Answer.submission_id == submission_id,
-            Answer.question_id == answer_in.question_id
+            Answer.question_id == answer_in.question_id,
         )
     )
     existing_answer = result.scalar_one_or_none()
-    
+
     if existing_answer:
         existing_answer.student_answer = answer_in.student_answer
         existing_answer.annotation_data = answer_in.annotation_data
@@ -299,7 +307,7 @@ async def create_or_update_answer(
             annotation_data=answer_in.annotation_data,
         )
         db.add(answer)
-    
+
     await db.commit()
 
     # Если время вышло, завершаем тест после сохранения последнего ответа
@@ -307,17 +315,18 @@ async def create_or_update_answer(
         submission.status = SubmissionStatus.EVALUATING
         submission.submitted_at = submission.started_at + timedelta(minutes=time_limit)
         await db.commit()
-        
+
         # Запуск асинхронной оценки через Celery
         try:
             from app.tasks.evaluation_tasks import evaluate_submission
+
             evaluate_submission.delay(str(submission.id))
         except Exception as e:
             logger.error(f"Failed to start evaluation task: {e}")
-        
+
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Time limit exceeded. Test submitted automatically."
+            detail="Time limit exceeded. Test submitted automatically.",
         )
 
     # Рефреш для возврата
@@ -329,7 +338,7 @@ async def create_or_update_answer(
         result = await db.execute(
             select(Answer).where(
                 Answer.submission_id == submission_id,
-                Answer.question_id == answer_in.question_id
+                Answer.question_id == answer_in.question_id,
             )
         )
         new_answer = result.scalar_one()
@@ -340,7 +349,7 @@ async def create_or_update_answer(
 async def submit_test(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Отправка теста на проверку
@@ -351,38 +360,41 @@ async def submit_test(
             .options(
                 selectinload(Submission.answers),
                 selectinload(Submission.student),
-                selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+                selectinload(Submission.variant)
+                .selectinload(TestVariant.test)
+                .selectinload(Test.author),
             )
             .where(Submission.id == submission_id)
         )
         submission = result.scalar_one_or_none()
-        
+
         if not submission:
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Submission not found"
+                status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
             )
-        
+
         # Проверка прав доступа
         if submission.student_id != current_user.id:
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not enough permissions"
+                status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
             )
-        
+
         # Проверка статуса
         if submission.status != SubmissionStatus.IN_PROGRESS:
             # Если уже завершено или оценивается, просто возвращаем текущее состояние
-            if submission.status in [SubmissionStatus.EVALUATING, SubmissionStatus.COMPLETED]:
+            if submission.status in [
+                SubmissionStatus.EVALUATING,
+                SubmissionStatus.COMPLETED,
+            ]:
                 return submission
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Submission already submitted"
+                detail="Submission already submitted",
             )
-        
+
         # Обновление статуса
         submission.submitted_at = datetime.utcnow()
-        
+
         # Дополнительная проверка времени при сабмите
         time_limit_raw = submission.variant.test.settings.get("time_limit")
         try:
@@ -390,40 +402,49 @@ async def submit_test(
         except (ValueError, TypeError):
             time_limit = None
 
-        if time_limit is not None and submission.submitted_at > submission.started_at + timedelta(minutes=time_limit):
-            submission.submitted_at = submission.started_at + timedelta(minutes=time_limit)
+        if (
+            time_limit is not None
+            and submission.submitted_at
+            > submission.started_at + timedelta(minutes=time_limit)
+        ):
+            submission.submitted_at = submission.started_at + timedelta(
+                minutes=time_limit
+            )
 
         submission.status = SubmissionStatus.EVALUATING
-        
+
         await db.commit()
-        
+
         # Запуск асинхронной оценки через Celery
         try:
             from app.tasks.evaluation_tasks import evaluate_submission
+
             evaluate_submission.delay(str(submission.id))
         except Exception as e:
             # Мы не выбрасываем ошибку здесь, так как статус уже изменен в БД
             logger.error(f"Failed to start evaluation task: {e}")
-        
+
         # Релоад со всеми связями ПОСЛЕ commit (важно для асинхронной сериализации)
         result = await db.execute(
             select(Submission)
             .options(
                 selectinload(Submission.answers),
                 selectinload(Submission.student),
-                selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+                selectinload(Submission.variant)
+                .selectinload(TestVariant.test)
+                .selectinload(Test.author),
             )
             .where(Submission.id == submission_id)
         )
         submission = result.scalar_one()
-        
+
         # Добавляем time_limit в объект для схемы
         try:
             val = submission.variant.test.settings.get("time_limit")
             submission.time_limit = int(val) if val is not None else None
         except Exception:
             submission.time_limit = None
-        
+
         return submission
     except HTTPException:
         raise
@@ -437,7 +458,7 @@ async def log_submission_event(
     submission_id: UUID,
     event_in: SubmissionEventCreate,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Логирование событий прохождения теста (paste, tab switching и т.д.)
@@ -445,27 +466,25 @@ async def log_submission_event(
     # Проверка submission
     result = await db.execute(select(Submission).where(Submission.id == submission_id))
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
         )
-    
+
     # Проверка прав доступа
     if submission.student_id != current_user.id:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions"
         )
-    
+
     await log_audit_action(
         db,
         current_user.id,
         f"submission.{event_in.event_type}",
         "submission",
         resource_id=submission_id,
-        details=event_in.details
+        details=event_in.details,
     )
     await db.commit()
     return None
@@ -483,7 +502,7 @@ async def list_submissions(
     sort_by: str = Query("started_at"),
     order: str = Query("desc"),
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Список submissions (пагинированный)
@@ -491,23 +510,31 @@ async def list_submissions(
     query = select(Submission).options(
         selectinload(Submission.answers),
         selectinload(Submission.student),
-        selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+        selectinload(Submission.variant)
+        .selectinload(TestVariant.test)
+        .selectinload(Test.author),
     )
 
     count_query = select(func.count(Submission.id))
-    
+
     # Мы используем join только если нам нужно фильтровать по полям связанных таблиц
     # или если мы хотим ограничить выборку (например, для TEACHER)
-    
+
     # Для фильтрации по поиску и сортировки по имени студента нам нужен join с User
     # Для фильтрации по тесту нам нужен join с TestVariant и Test
-    
+
     # Всегда джойним для упрощения логики, но используем joinedload/contains_eager если хотим избежать лишних запросов
     # Но selectinload обычно надежнее в async.
-    
-    query = query.join(Submission.student).join(Submission.variant).join(TestVariant.test)
-    count_query = count_query.join(Submission.student).join(Submission.variant).join(TestVariant.test)
-    
+
+    query = (
+        query.join(Submission.student).join(Submission.variant).join(TestVariant.test)
+    )
+    count_query = (
+        count_query.join(Submission.student)
+        .join(Submission.variant)
+        .join(TestVariant.test)
+    )
+
     # Students видят только свои submissions и всегда видят скрытые
     if current_user.role == Role.STUDENT:
         query = query.where(Submission.student_id == current_user.id)
@@ -518,11 +545,11 @@ async def list_submissions(
         if not include_hidden:
             query = query.where(Submission.is_hidden == False)
             count_query = count_query.where(Submission.is_hidden == False)
-    
+
     if student_id and current_user.role in [Role.TEACHER, Role.ADMIN]:
         query = query.where(Submission.student_id == student_id)
         count_query = count_query.where(Submission.student_id == student_id)
-    
+
     if test_id:
         query = query.where(Test.id == test_id)
         count_query = count_query.where(Test.id == test_id)
@@ -533,16 +560,16 @@ async def list_submissions(
 
     if search:
         search_filter = (
-            User.email.ilike(f"%{search}%") |
-            User.last_name.ilike(f"%{search}%") |
-            User.first_name.ilike(f"%{search}%") |
-            Test.title.ilike(f"%{search}%")
+            User.email.ilike(f"%{search}%")
+            | User.last_name.ilike(f"%{search}%")
+            | User.first_name.ilike(f"%{search}%")
+            | Test.title.ilike(f"%{search}%")
         )
         query = query.where(search_filter)
         count_query = count_query.where(search_filter)
-    
+
     total = (await db.scalar(count_query)) or 0
-    
+
     # Сортировка
     sort_attr = Submission.started_at
     if sort_by == "student":
@@ -558,7 +585,7 @@ async def list_submissions(
         query = query.order_by(sort_attr.desc())
     else:
         query = query.order_by(sort_attr.asc())
-        
+
     query = query.offset(skip).limit(limit)
     result = await db.execute(query)
     submissions = result.unique().scalars().all()
@@ -571,45 +598,46 @@ async def list_submissions(
                 sub.time_limit = None
         except Exception:
             sub.time_limit = None
-            
+
     # Фильтрация детальной оценки для студентов
     if current_user.role == Role.STUDENT:
         # Мы возвращаем PaginatedSubmissionsResponse, поэтому фильтруем объекты в списке items
-        # Чтобы избежать deepcopy (который ломает SQLAlchemy объекты), мы просто 
+        # Чтобы избежать deepcopy (который ломает SQLAlchemy объекты), мы просто
         # не будем модифицировать объекты в сессии, а создадим упрощенные копии для ответа
         # Но самый надежный способ для FastAPI - просто передать объекты, а схема сама отфильтрует
         # Если схема SubmissionResponse включает evaluation, нам нужно либо скрыть поля в схеме,
         # либо подготовить данные здесь.
         pass
-    
-    return PaginatedSubmissionsResponse(items=submissions, total=total, skip=skip, limit=limit)
+
+    return PaginatedSubmissionsResponse(
+        items=submissions, total=total, skip=skip, limit=limit
+    )
 
 
 @router.patch("/{submission_id}/hide", response_model=SubmissionResponse)
 async def hide_submission(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Скрыть submission
     """
     result = await db.execute(select(Submission).where(Submission.id == submission_id))
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
         )
-    
+
     # Разрешено только преподавателям
     if current_user.role != Role.TEACHER:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only teachers can hide submissions"
+            detail="Only teachers can hide submissions",
         )
-    
+
     # Проверка владения тестом
     result = await db.execute(
         select(Test)
@@ -617,30 +645,32 @@ async def hide_submission(
         .where(TestVariant.id == submission.variant_id)
     )
     test = result.scalar_one_or_none()
-    
+
     if not test or test.author_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Teachers can only hide submissions for their own tests."
+            detail="Teachers can only hide submissions for their own tests.",
         )
-    
+
     submission.is_hidden = True
     await db.commit()
     await db.refresh(submission)
-    
+
     # Reload with relations for the response
     result = await db.execute(
         select(Submission)
         .options(
             selectinload(Submission.answers),
             selectinload(Submission.student),
-            selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+            selectinload(Submission.variant)
+            .selectinload(TestVariant.test)
+            .selectinload(Test.author),
         )
         .where(Submission.id == submission.id)
     )
     submission = result.scalar_one()
     submission.time_limit = submission.variant.test.settings.get("time_limit")
-    
+
     return submission
 
 
@@ -648,27 +678,26 @@ async def hide_submission(
 async def restore_submission(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Восстановить скрытый submission
     """
     result = await db.execute(select(Submission).where(Submission.id == submission_id))
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
         )
-    
+
     # Разрешено только преподавателям
     if current_user.role != Role.TEACHER:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only teachers can restore submissions"
+            detail="Only teachers can restore submissions",
         )
-    
+
     # Проверка владения тестом (аналогично hide_submission)
     result = await db.execute(
         select(Test)
@@ -676,30 +705,32 @@ async def restore_submission(
         .where(TestVariant.id == submission.variant_id)
     )
     test = result.scalar_one_or_none()
-    
+
     if not test or test.author_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Teachers can only restore submissions for their own tests."
+            detail="Teachers can only restore submissions for their own tests.",
         )
-    
+
     submission.is_hidden = False
     await db.commit()
     await db.refresh(submission)
-    
+
     # Reload with relations for the response
     result = await db.execute(
         select(Submission)
         .options(
             selectinload(Submission.answers),
             selectinload(Submission.student),
-            selectinload(Submission.variant).selectinload(TestVariant.test).selectinload(Test.author)
+            selectinload(Submission.variant)
+            .selectinload(TestVariant.test)
+            .selectinload(Test.author),
         )
         .where(Submission.id == submission.id)
     )
     submission = result.scalar_one()
     submission.time_limit = submission.variant.test.settings.get("time_limit")
-    
+
     return submission
 
 
@@ -707,27 +738,26 @@ async def restore_submission(
 async def delete_submission(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Удаление submission (только владельцем или админом)
     """
     result = await db.execute(select(Submission).where(Submission.id == submission_id))
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
+            status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found"
         )
-    
+
     # Проверка прав: только администратор
     if current_user.role != Role.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only administrators can delete submissions"
+            detail="Only administrators can delete submissions",
         )
-    
+
     await db.delete(submission)
     await db.commit()
     return None
@@ -738,7 +768,7 @@ async def grant_retake(
     submission_id: UUID,
     comment: Optional[str] = None,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Разрешить студенту пересдать тест
@@ -750,27 +780,27 @@ async def grant_retake(
         .where(Submission.id == submission_id)
     )
     submission = result.scalar_one_or_none()
-    
+
     if not submission:
         raise HTTPException(status_code=404, detail="Submission not found")
-    
+
     # 2. Проверяем права (преподаватель - автор теста или админ)
     result = await db.execute(select(Test).where(Test.id == submission.variant.test_id))
     test = result.scalar_one()
-    
+
     if current_user.role != Role.ADMIN and test.author_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
+
     # 3. Проверяем, нет ли уже активного разрешения (неиспользованного)
     result = await db.execute(
         select(RetakePermission).where(
             RetakePermission.student_id == submission.student_id,
             RetakePermission.test_id == test.id,
-            RetakePermission.submission_id == None
+            RetakePermission.submission_id == None,
         )
     )
     existing_permission = result.scalar_one_or_none()
-    
+
     if existing_permission:
         # Если разрешение уже есть, просто обновляем его и возвращаем
         existing_permission.teacher_id = current_user.id
@@ -779,16 +809,16 @@ async def grant_retake(
         await db.commit()
         await db.refresh(existing_permission)
         return existing_permission
-    
+
     # 4. Создаем новое разрешение
     permission = RetakePermission(
         test_id=test.id,
         student_id=submission.student_id,
         teacher_id=current_user.id,
-        comment=comment
+        comment=comment,
     )
     db.add(permission)
-    
+
     # Аудит
     await log_audit_action(
         db,
@@ -796,9 +826,9 @@ async def grant_retake(
         "submission.grant_retake",
         "submission",
         resource_id=submission_id,
-        details={"student_id": str(submission.student_id), "test_id": str(test.id)}
+        details={"student_id": str(submission.student_id), "test_id": str(test.id)},
     )
-    
+
     await db.commit()
     await db.refresh(permission)
     return permission
@@ -806,17 +836,15 @@ async def grant_retake(
 
 @router.get("/retake-permissions/my", response_model=List[RetakePermissionResponse])
 async def list_my_retake_permissions(
-    current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     """
     Список разрешений на пересдачу для текущего студента
     """
     result = await db.execute(
-        select(RetakePermission)
-        .where(
+        select(RetakePermission).where(
             RetakePermission.student_id == current_user.id,
-            RetakePermission.submission_id == None
+            RetakePermission.submission_id == None,
         )
     )
     return result.scalars().all()
@@ -828,16 +856,17 @@ async def log_audit_action(
     action: str,
     resource_type: str,
     resource_id: UUID = None,
-    details: dict = None
+    details: dict = None,
 ):
     """Логирование действий для аудита"""
     from app.models.audit import AuditLog
+
     audit = AuditLog(
         user_id=user_id,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
-        details=details
+        details=details,
     )
     db.add(audit)
 
@@ -846,7 +875,7 @@ async def log_audit_action(
 async def bulk_delete_submissions(
     request: BulkDeleteRequest,
     current_user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
 ):
     """
     Массовое удаление submissions (только для админов)
@@ -854,13 +883,13 @@ async def bulk_delete_submissions(
     if current_user.role != Role.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only administrators can bulk delete submissions"
+            detail="Only administrators can bulk delete submissions",
         )
-    
+
     # 1. Получаем submissions через ORM для срабатывания каскадного удаления
     result = await db.execute(select(Submission).where(Submission.id.in_(request.ids)))
     submissions = result.scalars().all()
-    
+
     if len(submissions) == 0:
         return None  # Ничего не удаляем, если ничего не найдено
 
@@ -868,18 +897,17 @@ async def bulk_delete_submissions(
     for submission in submissions:
         await db.delete(submission)
     deleted_count = len(submissions)
-    
+
     await db.commit()
 
     # 3. Аудит лог (аналогично одиночному удалению)
     await log_audit_action(
-        db, 
-        current_user.id, 
-        "submission.bulk_delete", 
-        "submission", 
-        details={"ids": [str(sub.id) for sub in submissions], "count": deleted_count}
+        db,
+        current_user.id,
+        "submission.bulk_delete",
+        "submission",
+        details={"ids": [str(sub.id) for sub in submissions], "count": deleted_count},
     )
     await db.commit()
 
     return None
-

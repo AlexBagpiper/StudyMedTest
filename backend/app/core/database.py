@@ -12,12 +12,14 @@ from sqlalchemy.orm import declarative_base
 
 from app.core.config import settings
 
+
 def json_serializer(obj):
     if isinstance(obj, UUID):
         return str(obj)
     if isinstance(obj, datetime):
         return obj.isoformat()
     raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+
 
 # Создание async engine
 engine = create_async_engine(
@@ -26,7 +28,7 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
-    json_serializer=lambda obj: json.dumps(obj, default=json_serializer)
+    json_serializer=lambda obj: json.dumps(obj, default=json_serializer),
 )
 
 # Создание async session maker
@@ -47,7 +49,7 @@ Base = declarative_base()
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """
     Dependency для получения database session
-    
+
     Usage:
         @app.get("/items")
         async def get_items(db: AsyncSession = Depends(get_db)):
@@ -78,4 +80,3 @@ async def close_db() -> None:
     Закрытие database connections
     """
     await engine.dispose()
-

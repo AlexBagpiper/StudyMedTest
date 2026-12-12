@@ -1,18 +1,28 @@
+import logging
 from datetime import datetime
 from typing import Any, Dict, Optional
 from uuid import UUID
+
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.models.audit import AuditLog
-import logging
 
 logger = logging.getLogger(__name__)
 
+
 class AuditService:
     SENSITIVE_KEYS = {
-        "password", "password_hash", "token", "access_token", 
-        "refresh_token", "secret", "api_key", "credentials",
-        "old_password", "new_password"
+        "password",
+        "password_hash",
+        "token",
+        "access_token",
+        "refresh_token",
+        "secret",
+        "api_key",
+        "credentials",
+        "old_password",
+        "new_password",
     }
 
     @classmethod
@@ -22,7 +32,11 @@ class AuditService:
         """
         if isinstance(data, dict):
             return {
-                k: ("***MASKED***" if k.lower() in cls.SENSITIVE_KEYS else cls._mask_sensitive_data(v))
+                k: (
+                    "***MASKED***"
+                    if k.lower() in cls.SENSITIVE_KEYS
+                    else cls._mask_sensitive_data(v)
+                )
                 for k, v in data.items()
             }
         elif isinstance(data, list):
@@ -46,7 +60,7 @@ class AuditService:
         """
         # Маскируем чувствительные данные перед сохранением
         masked_details = cls._mask_sensitive_data(details) if details else None
-        
+
         audit_entry = AuditLog(
             user_id=user_id,
             action=action,
@@ -55,7 +69,7 @@ class AuditService:
             details=masked_details,
             ip_address=ip_address,
             user_agent=user_agent,
-            timestamp=datetime.utcnow()
+            timestamp=datetime.utcnow(),
         )
         db.add(audit_entry)
         return audit_entry
@@ -76,7 +90,7 @@ class AuditService:
         """
         ip_address = request.client.host if request.client else None
         user_agent = request.headers.get("user-agent")
-        
+
         return await cls.log_event(
             db=db,
             action=action,
@@ -85,7 +99,8 @@ class AuditService:
             resource_id=resource_id,
             details=details,
             ip_address=ip_address,
-            user_agent=user_agent
+            user_agent=user_agent,
         )
+
 
 audit_service = AuditService()

@@ -36,7 +36,9 @@ def _guard_header_value(value: str) -> str:
 def render_verification_email(code: str) -> RenderedEmail:
     project = escape(settings.PROJECT_NAME)
     safe_code = escape(code)
-    subject = _guard_header_value(f"Подтверждение регистрации - {settings.PROJECT_NAME}")
+    subject = _guard_header_value(
+        f"Подтверждение регистрации - {settings.PROJECT_NAME}"
+    )
 
     text = (
         "Здравствуйте!\n\n"
@@ -76,7 +78,9 @@ def render_email_change(code: str, new_email: str) -> RenderedEmail:
     project = escape(settings.PROJECT_NAME)
     safe_code = escape(code)
     safe_new_email = escape(new_email)
-    subject = _guard_header_value(f"Подтверждение смены email - {settings.PROJECT_NAME}")
+    subject = _guard_header_value(
+        f"Подтверждение смены email - {settings.PROJECT_NAME}"
+    )
 
     text = (
         "Здравствуйте!\n\n"
@@ -139,9 +143,7 @@ def _optional_labeled_message(
     if not body:
         return "", ""
     text_block = f"\n\n{label}:\n{body}\n"
-    html_block = (
-        f'<p{html_attrs}><strong>{escape(label)}:</strong> {escape(body)}</p>'
-    )
+    html_block = f"<p{html_attrs}><strong>{escape(label)}:</strong> {escape(body)}</p>"
     return text_block, html_block
 
 

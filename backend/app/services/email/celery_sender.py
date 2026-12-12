@@ -29,7 +29,9 @@ class CeleryEmailSender(EmailSender):
     ) -> None:
         from app.tasks.email_tasks import send_teacher_application_notification_task
 
-        send_teacher_application_notification_task.delay(admin_email, teacher_email, full_name)
+        send_teacher_application_notification_task.delay(
+            admin_email, teacher_email, full_name
+        )
 
     async def send_teacher_account_created(
         self,
@@ -52,4 +54,6 @@ class CeleryEmailSender(EmailSender):
     ) -> None:
         from app.tasks.email_tasks import send_teacher_application_rejected_task
 
-        send_teacher_application_rejected_task.delay(teacher_email, full_name, admin_comment)
+        send_teacher_application_rejected_task.delay(
+            teacher_email, full_name, admin_comment
+        )

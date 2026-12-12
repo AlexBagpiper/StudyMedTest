@@ -50,6 +50,7 @@ jobs:
         key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
     
     - name: Install dependencies
+      id: install
       working-directory: ./backend
       run: |
         python -m pip install --upgrade pip
@@ -57,22 +58,35 @@ jobs:
         # Dev-зависимости (pytest, fakeredis[lua], hypothesis) нужны только в CI/locally.
         pip install -r requirements-dev.txt
 
-    - name: Run linting
+    # Report independent failures in the same run without allowing them to pass.
+    - name: Check formatting (Black)
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./backend
-      run: |
-        black --check app/
-        isort --check-only app/
-        flake8 app/ --max-line-length=100
+      run: black --check app/
+
+    - name: Check imports (isort)
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      working-directory: ./backend
+      run: isort --check-only app/
+
+    - name: Check style (flake8)
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      working-directory: ./backend
+      run: flake8 app/ --max-line-length=100
     
     - name: Security scan (Bandit)
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./backend
       run: bandit -r app/
     
     - name: Security scan (pip-audit)
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./backend
       run: pip-audit -r requirements.txt
     
     - name: Run all tests (unit + integration + security + resilience)
+      id: backend_tests
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./backend
       env:
         DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/medtest_test
@@ -87,6 +101,7 @@ jobs:
         pytest tests/ -v --cov=app --cov-report=xml --cov-report=html
     
     - name: Upload coverage reports
+      if: ${{ !cancelled() && steps.backend_tests.outcome == 'success' }}
       uses: codecov/codecov-action@v3
       with:
         file: ./backend/coverage.xml
@@ -110,22 +125,27 @@ jobs:
         key: ${{ runner.os }}-node-${{ hashFiles('frontend/package-lock.json') }}
     
     - name: Install dependencies
+      id: install
       working-directory: ./frontend
       run: npm ci
     
     - name: Run linting
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./frontend
       run: npm run lint
     
     - name: Security scan (npm audit)
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./frontend
       run: npm audit
     
     - name: Run tests
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./frontend
-      run: npm test -- --coverage --watchAll=false
+      run: npm test -- run src --coverage
     
     - name: Build
+      if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       working-directory: ./frontend
       run: npm run build
 

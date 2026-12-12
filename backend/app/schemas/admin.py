@@ -9,18 +9,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-from app.models.user import Role
 from app.models.question import QuestionType
-from app.models.test import TestStatus
 from app.models.submission import SubmissionStatus
+from app.models.test import TestStatus
+from app.models.user import Role
 from app.schemas.topic import TopicResponse
 
-
-T = TypeVar('T')
+T = TypeVar("T")
 
 
 class PaginatedResponse(BaseModel, Generic[T]):
     """Пагинированный ответ"""
+
     items: List[T]
     total: int
     skip: int
@@ -29,6 +29,7 @@ class PaginatedResponse(BaseModel, Generic[T]):
 
 class EntityCounts(BaseModel):
     """Количество пользователей по ролям"""
+
     total: int
     students: int
     teachers: int
@@ -37,6 +38,7 @@ class EntityCounts(BaseModel):
 
 class AdminStatsResponse(BaseModel):
     """Статистика для дашборда админа"""
+
     users: EntityCounts
     questions_count: int
     tests_count: int
@@ -48,8 +50,10 @@ class AdminStatsResponse(BaseModel):
 
 # ==================== USERS ====================
 
+
 class AdminUserCreate(BaseModel):
     """Создание пользователя админом"""
+
     email: EmailStr
     password: str = Field(..., min_length=6)
     last_name: str = Field(..., min_length=1, max_length=100)
@@ -62,6 +66,7 @@ class AdminUserCreate(BaseModel):
 
 class AdminUserUpdate(BaseModel):
     """Обновление пользователя админом"""
+
     email: Optional[EmailStr] = None
     password: Optional[str] = Field(None, min_length=6)
     last_name: Optional[str] = Field(None, min_length=1, max_length=100)
@@ -74,6 +79,7 @@ class AdminUserUpdate(BaseModel):
 
 class AdminUserResponse(BaseModel):
     """Ответ с данными пользователя для админа"""
+
     id: UUID
     email: str
     last_name: str
@@ -91,8 +97,10 @@ class AdminUserResponse(BaseModel):
 
 # ==================== QUESTIONS ====================
 
+
 class AdminQuestionUpdate(BaseModel):
     """Обновление вопроса админом"""
+
     content: Optional[str] = None
     type: Optional[QuestionType] = None
     reference_data: Optional[Dict[str, Any]] = None
@@ -103,6 +111,7 @@ class AdminQuestionUpdate(BaseModel):
 
 class AdminQuestionAuthor(BaseModel):
     """Краткая информация об авторе"""
+
     id: UUID
     email: str
     last_name: str
@@ -113,6 +122,7 @@ class AdminQuestionAuthor(BaseModel):
 
 class AdminImageAssetBrief(BaseModel):
     """Краткая информация об изображении"""
+
     id: UUID
     filename: str
     storage_path: str
@@ -124,6 +134,7 @@ class AdminImageAssetBrief(BaseModel):
 
 class AdminQuestionResponse(BaseModel):
     """Ответ с данными вопроса для админа"""
+
     id: UUID
     author_id: UUID
     author: Optional[AdminQuestionAuthor] = None
@@ -143,8 +154,10 @@ class AdminQuestionResponse(BaseModel):
 
 # ==================== TESTS ====================
 
+
 class AdminTestUpdate(BaseModel):
     """Обновление теста админом"""
+
     title: Optional[str] = Field(None, min_length=1, max_length=500)
     description: Optional[str] = None
     settings: Optional[Dict[str, Any]] = None
@@ -154,6 +167,7 @@ class AdminTestUpdate(BaseModel):
 
 class AdminTestResponse(BaseModel):
     """Ответ с данными теста для админа"""
+
     id: UUID
     author_id: UUID
     author: Optional[AdminQuestionAuthor] = None
@@ -170,8 +184,10 @@ class AdminTestResponse(BaseModel):
 
 # ==================== SUBMISSIONS ====================
 
+
 class AdminSubmissionStudent(BaseModel):
     """Информация о студенте в submission"""
+
     id: UUID
     email: str
     last_name: str
@@ -183,6 +199,7 @@ class AdminSubmissionStudent(BaseModel):
 
 class AdminSubmissionTest(BaseModel):
     """Информация о тесте в submission"""
+
     id: UUID
     title: str
     author: Optional[AdminQuestionAuthor] = None
@@ -192,6 +209,7 @@ class AdminSubmissionTest(BaseModel):
 
 class AdminSubmissionVariant(BaseModel):
     """Информация о варианте в submission"""
+
     id: UUID
     variant_code: str
     test: Optional[AdminSubmissionTest] = None
@@ -201,6 +219,7 @@ class AdminSubmissionVariant(BaseModel):
 
 class AdminAnswerResponse(BaseModel):
     """Ответ на вопрос для админа"""
+
     id: UUID
     question_id: UUID
     student_answer: Optional[str] = None
@@ -214,6 +233,7 @@ class AdminAnswerResponse(BaseModel):
 
 class AdminSubmissionResponse(BaseModel):
     """Ответ с данными submission для админа"""
+
     id: UUID
     student_id: UUID
     student: Optional[AdminSubmissionStudent] = None
@@ -233,8 +253,10 @@ class AdminSubmissionResponse(BaseModel):
 
 # ==================== IMAGES ====================
 
+
 class AdminImageAssetResponse(BaseModel):
     """Ответ с данными изображения для админа"""
+
     id: UUID
     filename: str
     storage_path: str
@@ -249,8 +271,10 @@ class AdminImageAssetResponse(BaseModel):
 
 # ==================== AUDIT LOGS ====================
 
+
 class AdminAuditLogUser(BaseModel):
     """Краткая информация о пользователе в audit log"""
+
     id: UUID
     email: str
     first_name: str
@@ -261,6 +285,7 @@ class AdminAuditLogUser(BaseModel):
 
 class AdminAuditLogResponse(BaseModel):
     """Ответ с данными audit log для админа"""
+
     id: UUID
     user_id: Optional[UUID] = None
     user: Optional[AdminAuditLogUser] = None
@@ -277,14 +302,17 @@ class AdminAuditLogResponse(BaseModel):
 
 # ==================== SYSTEM CONFIGS ====================
 
+
 class AdminSystemConfigUpdate(BaseModel):
     """Обновление системной настройки"""
+
     value: Any
     description: Optional[str] = None
 
 
 class AdminSystemConfigResponse(BaseModel):
     """Ответ с системной настройкой"""
+
     id: UUID
     key: str
     value: Any
@@ -292,62 +320,109 @@ class AdminSystemConfigResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
+
 class LabelScoringMode(str, enum.Enum):
     ALL = "all"
     ANY = "any"
     AT_LEAST_N = "at_least_n"
 
+
 class LabelScoringConfig(BaseModel):
     """Настройка оценки для конкретной метки"""
+
     mode: LabelScoringMode = Field(LabelScoringMode.ALL)
     min_count: int = Field(1, ge=1)
     weight: float = Field(1.0, ge=0.0)
-    allow_partial: Optional[bool] = Field(None) # Флаг частичного зачета
+    allow_partial: Optional[bool] = Field(None)  # Флаг частичного зачета
+
 
 class AdminCVConfig(BaseModel):
     """Специальная схема для настроек CV"""
+
     iou_weight: float = Field(0.5, ge=0.0, le=1.0)
     recall_weight: float = Field(0.3, ge=0.0, le=1.0)
     precision_weight: float = Field(0.2, ge=0.0, le=1.0)
     iou_threshold: float = Field(0.5, ge=0.0, le=1.0)
     inclusion_threshold: float = Field(0.8, ge=0.0, le=1.0)
     min_coverage_threshold: float = Field(0.05, ge=0.0, le=1.0)
-    
+
     # Гибкая оценка по меткам
-    label_configs: Optional[Dict[str, LabelScoringConfig]] = Field(None, description="Настройки для отдельных меток")
-    
+    label_configs: Optional[Dict[str, LabelScoringConfig]] = Field(
+        None, description="Настройки для отдельных меток"
+    )
+
     # Режим лояльности
-    loyalty_mode: bool = Field(False, description="Включить сбалансированный режим лояльности")
-    accuracy_grace_threshold: float = Field(0.95, ge=0.5, le=1.0, description="Порог точности для автоматического округления до 100%")
-    loyalty_boost_enabled: bool = Field(False, description="Дополнительный бонус к точности при отсутствии клинических ошибок (Recall=1, Precision=1)")
-    loyalty_boost_value: float = Field(0.05, ge=0.0, le=0.2, description="Величина бонуса лояльности (0.05 = 5%)")
-    top_off_threshold: float = Field(99.0, ge=90.0, le=100.0, description="Порог итогового балла для округления до 100%")
+    loyalty_mode: bool = Field(
+        False, description="Включить сбалансированный режим лояльности"
+    )
+    accuracy_grace_threshold: float = Field(
+        0.95,
+        ge=0.5,
+        le=1.0,
+        description="Порог точности для автоматического округления до 100%",
+    )
+    loyalty_boost_enabled: bool = Field(
+        False,
+        description="Дополнительный бонус к точности при отсутствии клинических ошибок (Recall=1, Precision=1)",
+    )
+    loyalty_boost_value: float = Field(
+        0.05, ge=0.0, le=0.2, description="Величина бонуса лояльности (0.05 = 5%)"
+    )
+    top_off_threshold: float = Field(
+        99.0,
+        ge=90.0,
+        le=100.0,
+        description="Порог итогового балла для округления до 100%",
+    )
+
 
 class AdminLLMConfig(BaseModel):
     """Схема для настроек LLM"""
+
     yandex_api_key: Optional[str] = Field(None, description="API ключ Yandex Cloud")
-    yandex_folder_id: Optional[str] = Field(None, description="ID каталога Yandex Cloud")
+    yandex_folder_id: Optional[str] = Field(
+        None, description="ID каталога Yandex Cloud"
+    )
     yandex_model: str = Field("yandexgpt-lite/latest", description="Модель YandexGPT")
-    
+
     deepseek_api_key: Optional[str] = Field(None, description="API ключ DeepSeek")
-    qwen_api_key: Optional[str] = Field(None, description="API ключ Qwen (Alibaba DashScope)")
-    
-    gigachat_credentials: Optional[str] = Field(None, description="GigaChat Credentials (Base64)")
+    qwen_api_key: Optional[str] = Field(
+        None, description="API ключ Qwen (Alibaba DashScope)"
+    )
+
+    gigachat_credentials: Optional[str] = Field(
+        None, description="GigaChat Credentials (Base64)"
+    )
     gigachat_scope: str = Field("GIGACHAT_API_PERS", description="GigaChat Scope")
-    
+
     local_llm_enabled: bool = Field(False, description="Включить локальную модель")
-    local_llm_url: Optional[str] = Field(None, description="URL локального сервера (vLLM/Ollama)")
+    local_llm_url: Optional[str] = Field(
+        None, description="URL локального сервера (vLLM/Ollama)"
+    )
     local_llm_model: Optional[str] = Field(None, description="Название модели")
-    strategy: str = Field("yandex", description="Стратегия: yandex, local, hybrid, deepseek, qwen, gigachat")
-    hybrid_cloud_provider: str = Field("deepseek", description="Основной облачный провайдер для гибридной стратегии")
-    evaluation_prompt: Optional[str] = Field(None, description="Кастомный промпт для оценки")
-    
+    strategy: str = Field(
+        "yandex",
+        description="Стратегия: yandex, local, hybrid, deepseek, qwen, gigachat",
+    )
+    hybrid_cloud_provider: str = Field(
+        "deepseek", description="Основной облачный провайдер для гибридной стратегии"
+    )
+    evaluation_prompt: Optional[str] = Field(
+        None, description="Кастомный промпт для оценки"
+    )
+
     # Поля для анти-чита
-    yandex_search_api_key: Optional[str] = Field(None, description="API ключ Yandex Search")
-    yandex_search_folder_id: Optional[str] = Field(None, description="Folder ID для Yandex Search")
+    yandex_search_api_key: Optional[str] = Field(
+        None, description="API ключ Yandex Search"
+    )
+    yandex_search_folder_id: Optional[str] = Field(
+        None, description="Folder ID для Yandex Search"
+    )
     ai_check_prompt: Optional[str] = Field(None, description="Промпт для детекции ИИ")
-    integrity_check_prompt: Optional[str] = Field(None, description="Промпт для анализа поведения")
-    
+    integrity_check_prompt: Optional[str] = Field(
+        None, description="Промпт для анализа поведения"
+    )
+
     # Пороги для анти-чита
     ai_threshold_warning: float = Field(0.5, description="Порог предупреждения ИИ")
     ai_threshold_error: float = Field(0.8, description="Порог ошибки ИИ")
@@ -364,8 +439,10 @@ class AdminLLMConfig(BaseModel):
             pass
         return v
 
+
 class AdminLLMTestResponse(BaseModel):
     """Ответ на тест LLM конфигурации"""
+
     status: str
     message: str
     provider: Optional[str] = None
